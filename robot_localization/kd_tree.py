@@ -14,7 +14,7 @@ TIPS
     - Count nodes visited per query (optional counter) -- great evidence that
       pruning works, and a nice plot for the presentation.
 """
-
+import heapq
 import numpy as np 
 
 class KDNode: 
@@ -170,6 +170,136 @@ class KDTree:
 
         # conver squared euclidean distance back to regular euc dist 
         return best_index, best_dist ** 0.5
+
+    def k_nearest(self, query, k):
+        """
+        Keeps a max-heap of the best k candidates so far. Only searches
+        the far side of a split the spliting plane is closer than current 
+        k-th best or if heap isn't full.
+
+        Args: 
+            query: single 2 dim point
+            k: how many neighbors to return
+
+        Returns: 
+            indices: array of point indices sorted by distance to query
+            (nearest first duh)
+        """
+
+        query = np.asarray(query, dtype=float)
+
+        # size checks 
+        if query.shape != (2, ):
+            raise ValueError("Invalid dimensions")
+
+        if k < 1: 
+            raise ValueError("k must be at least 1")
+
+        # for the heap, negative distances to larp maxheap 
+        # using minheap specific python library
+        # heap entries are (-squared distance, index)
+        heap = []
+
+        def search(node):
+
+            if node is None: 
+                return
+
+            diff_vector = query - node.point
+            dist_sq = diff_vector @ diff_vector
+
+            if len(heap) < k: 
+                heapq.heappush(heap, (-dist_sq, node.index))
+
+            # undo negative value     
+            elif dist_sq < -heap[0][0]:
+                # if it's better than current worst 
+                heapq.heapreplace(heap, (-dist_sq,node.index))
+
+            diff = query[node.dim] - node.point[node.dim]
+
+            if diff < 0:
+                near_side = node.left
+                far_side = node.right
+            else: 
+                near_side = node.right
+                far_side = node.left
+
+            search(near_side)
+
+            # search far side if conditions in docstring
+            if len(heap) < k or diff * diff < -heap[0][0]:
+                search(far_side)
+
+            search(self.root)
+
+            #sort nearest first
+            results = sorted((-neg, idx) for neg, idx in heap)
+            indices = np.array([idx for _, idx in results], dtype = int)
+            distances = np.array([dist_sq for dist_sq, _ in results]) ** 0.5
+
+            return indices, distances
+
+    def radius_search(self, query, r):
+        """
+        Finds every points within distance r of query.
+
+        Args: 
+            query: a single 2 dim point
+            r: search radius
+
+        Returns: 
+            indices: array of point indices
+            distances: array of matching distances
+            (both sorted by nearest first)
+        """
+
+        query = np.asarray(query, dtype = float)
+
+        # shape checks
+        if query.shape != (2, ):
+            raise ValueError("invalid dimensions")
+
+        if r < 0: 
+            raise ValueError("r must be non-negative")
+
+        r_sq = r *r 
+
+        found = []
+
+        def search(node):
+            if node is None: 
+                return
+
+            diff_vector = query - node.point
+            dist_sq = diff_vector @ diff_vector
+
+            if dist_sq <= r_sq: 
+                found.append((dist_sq, node.index))
+
+            diff = query[node.dim] - node.point[node.dim]
+
+            if diff < 0: 
+                near_side = node.left
+                far_side = node.right
+            else: 
+                near_side = node.right
+                far_side = node.left
+
+            search(near_side)
+
+            # skip far side if teh splitting plane is farther than r
+            if diff * diff <= r_sq: 
+                search(far_side)
+
+        search(self.root)
+
+        found.sort()
+        indices = np.array([idx for _, idx in found], dtype = int)
+        distances = np.array([dist_sq for dist_sq, _ in found]) ** 0.5
+
+        return indices, distances
+
 
     # nearest neighbor search
     def nearest_batch(self, queries):
