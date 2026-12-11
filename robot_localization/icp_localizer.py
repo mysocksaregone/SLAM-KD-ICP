@@ -52,6 +52,7 @@ import time
 import numpy as np
 
 import rclpy
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from rclpy.time import Time 
 from rclpy.qos import qos_profile_sensor_data 
@@ -84,7 +85,13 @@ class ICPLocalizer(Node):
         # base coordinate system 
         self.base_frame = "base_footprint"
 
-        self.scan_topic = "/scan" \
+        self.scan_topic = "/scan"
+
+        # newest scan that still needs to be processed
+        self.scan_to_process = None
+
+        # use every 3rd laser beam so icp keeps up with the bag
+        self.scan_step = 3
 
         # icp settings 
         self.max_iters = 30
@@ -95,6 +102,9 @@ class ICPLocalizer(Node):
         # transformation from map frame to odom frame 
         # initial guess received from RVIZ
         self.T_map_odom = np.eye(3)
+
+        # first correction, never updated, used to draw the odometry only path
+        self.T_map_odom_first = np.eye(3)
 
         # remains false till we get something from RVIZ 
         self.initialized = False 
@@ -160,8 +170,11 @@ class ICPLocalizer(Node):
         # for every scan processed, append a pose 
         self.odom_path = Path()
         self.icp_path = Path()
-        self.odom_path.header.frame_id = self.odom_frame
+        self.odom_path.header.frame_id = self.map_frame
         self.icp_path.header.frame_id = self.map_frame
+
+        # keep trying the newest scan until its odometry arrives
+        self.create_timer(0.02, self.run_loop)
 
         self.get_logger().info("starting ICP localizer!")
 
@@ -187,6 +200,11 @@ class ICPLocalizer(Node):
             self.get_logger().info("odometry transform failed")
             return 
 
+        # rviz time can be ahead of odometry so use the newest odometry instead
+        if odom_pose is None:
+            odom_pose, delta_t = self.transform_helper.get_matching_odom_pose(
+                self.odom_frame, self.base_frame, Time().to_msg())
+
         if odom_pose is None: 
             self.get_logger().info("try initial pose again, no odometry " \
             "transform available")
@@ -204,14 +222,40 @@ class ICPLocalizer(Node):
 
         # calculate initial map and correct odometry map 
         self.T_map_odom = (T_map_base @ np.linalg.inv(T_odom_base))
+        self.T_map_odom_first = self.T_map_odom.copy()
+
+        # start both paths over from the new pose
+        self.odom_path.poses.clear()
+        self.icp_path.poses.clear()
         self.initialized = True
         self.get_logger().info("initial pose accepted.")
         
 
-    def scan_received(self,msg):
+    def scan_received(self, msg):
+        # save the scan and let run_loop handle it
+        self.scan_to_process = msg
+
+    def run_loop(self):
+        if self.scan_to_process is None:
+            return
+
         if not self.initialized:
-            self.get_logger().info("initial pose has not been accepted yet.")
-            return 
+            self.get_logger().info("initial pose has not been accepted yet.",
+                                   throttle_duration_sec=2.0)
+            return
+
+        # the odometry for this scan may not be here yet so try again next time
+        msg = self.scan_to_process
+        stamp = Time.from_msg(msg.header.stamp)
+        buffer = self.transform_helper.tf_buffer
+        if not (buffer.can_transform(self.odom_frame, self.base_frame, stamp) and
+                buffer.can_transform(self.base_frame, msg.header.frame_id, stamp)):
+            return
+
+        self.scan_to_process = None
+        self.process_scan(msg)
+
+    def process_scan(self, msg):
 
         # establish where the robot is prior to applying icp
         try: 
@@ -238,7 +282,8 @@ class ICPLocalizer(Node):
 
         scan_points = scan_to_points(msg.ranges, 
                                      msg.angle_min, msg.angle_increment, 
-                                     msg.range_min, msg.range_max)
+                                     msg.range_min, msg.range_max,
+                                     step=self.scan_step)
 
         # if LiDAR frame if offset relative to base footprint, we're 
         # in wrong coordinate frame
@@ -279,8 +324,8 @@ class ICPLocalizer(Node):
                                        self.max_iters, self.tol, 
                                        self.max_corr_dist)
 
-        except Exception: 
-            self.get_logger().error("icp failed :(")
+        except Exception as e:
+            self.get_logger().error("icp failed :( %s" % e)
             return 
 
         # keep track of how long icp took to run 
@@ -318,9 +363,10 @@ class ICPLocalizer(Node):
 
         # update odometry path with odom pose and publish 
         odom_path_pose = PoseStamped() 
-        odom_path_pose.header.frame_id = self.odom_frame
+        odom_path_pose.header.frame_id = self.map_frame
         odom_path_pose.header.stamp = msg.header.stamp 
-        odom_path_pose.pose = odom_pose
+        odom_path_pose.pose = xytheta_to_pose(
+            *transform_to_xytheta(self.T_map_odom_first @ T_odom_base))
 
         self.odom_path.header.stamp = msg.header.stamp
         self.odom_path.poses.append(odom_path_pose)
@@ -359,12 +405,12 @@ def main(args = None):
         rclpy.spin(node)
 
     # stop with keyboard input 
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass 
 
     finally: 
         node.destroy_node() 
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 if __name__ == '__main__':
     main()

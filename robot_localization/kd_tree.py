@@ -231,14 +231,14 @@ class KDTree:
             if len(heap) < k or diff * diff < -heap[0][0]:
                 search(far_side)
 
-            search(self.root)
+        search(self.root)
 
-            #sort nearest first
-            results = sorted((-neg, idx) for neg, idx in heap)
-            indices = np.array([idx for _, idx in results], dtype = int)
-            distances = np.array([dist_sq for dist_sq, _ in results]) ** 0.5
+        #sort nearest first
+        results = sorted((-neg, idx) for neg, idx in heap)
+        indices = np.array([idx for _, idx in results], dtype = int)
+        distances = np.array([dist_sq for dist_sq, _ in results]) ** 0.5
 
-            return indices, distances
+        return indices, distances
 
     def radius_search(self, query, r):
         """

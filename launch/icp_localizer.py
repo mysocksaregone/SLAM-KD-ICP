@@ -16,7 +16,7 @@ USAGE
 """
 import os
 from ament_index_python.packages import get_package_share_directory
-from launch.actions import LaunchDescription 
+from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument
 from launch.conditions import IfCondition
 from launch.substitutions import LaunchConfiguration
@@ -46,14 +46,14 @@ def generate_launch_description():
                                   output = 'screen', 
                                   emulate_tty = True,  
                                   parameters = [sim_time, {'autostart' : True}, 
-                                                {'node_names' : [map_server]}]), 
+                                                {'node_names' : ['map_server']}]), 
 
                             # actual localizer 
                             Node (package = 'robot_localization', 
-                                  exectuable = 'icp_localizer.py', 
+                                  executable = 'icp_localizer.py', 
                                   name = 'icp_localizer', 
                                   parameters = [sim_time], 
-                                  emulaet_tty = True, 
+                                  emulate_tty = True, 
                                   output = 'screen'), 
 
                             # runs rviz

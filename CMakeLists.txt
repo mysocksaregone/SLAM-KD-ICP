@@ -26,10 +26,21 @@ endif()
 
 install(PROGRAMS
         robot_localization/pf.py
+        robot_localization/icp_localizer.py
         DESTINATION lib/${PROJECT_NAME})
 
 
-install(DIRECTORY launch
+# the nodes use flat imports so their helpers go in the same folder
+install(FILES
+        robot_localization/angle_helpers.py
+        robot_localization/helper_functions.py
+        robot_localization/icp.py
+        robot_localization/kd_tree.py
+        robot_localization/map_utils.py
+        robot_localization/occupancy_field.py
+        DESTINATION lib/${PROJECT_NAME})
+
+install(DIRECTORY launch maps rviz
   DESTINATION share/${PROJECT_NAME})
 
 ament_python_install_package(robot_localization)

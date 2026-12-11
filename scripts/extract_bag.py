@@ -83,20 +83,20 @@ class CDR:
         return sec + nsec * 1e-9, frame_id
 
 
-    def parse_laser_scan(data):
-        r = CDR(data)
-        stamp, frame_id = r.header()
-        angle_min = r.float32()
-        angle_max = r.float32()
-        angle_increment = r.float32()
-        r.float32()  # time_increment
-        r.float32()  # scan_time
-        range_min = r.float32()
-        range_max = r.float32()
-        ranges = r.float32_array()
-        return {"stamp": stamp, "frame_id": frame_id, "angle_min": angle_min,
-                "angle_max": angle_max, "angle_increment": angle_increment,
-                "range_min": range_min, "range_max": range_max, "ranges": ranges}
+def parse_laser_scan(data):
+    r = CDR(data)
+    stamp, frame_id = r.header()
+    angle_min = r.float32()
+    angle_max = r.float32()
+    angle_increment = r.float32()
+    r.float32()  # time_increment
+    r.float32()  # scan_time
+    range_min = r.float32()
+    range_max = r.float32()
+    ranges = r.float32_array()
+    return {"stamp": stamp, "frame_id": frame_id, "angle_min": angle_min,
+            "angle_max": angle_max, "angle_increment": angle_increment,
+            "range_min": range_min, "range_max": range_max, "ranges": ranges}
 
 
 def yaw_from_quaternion(x, y, z, w):

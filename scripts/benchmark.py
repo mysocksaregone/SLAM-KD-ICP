@@ -173,8 +173,9 @@ def icp_time_per_scan(run_npz, map_yaml, scans_npz, outdir, num_scans = 20, brut
          start = time.perf_counter()
          icp(pts, nn, map_data["points"], guess)
          per_scan.append((time.perf_counter() - start) * 1000.0)
-         results[name] = float(np.median(per_scan))
-         print("ICP per scan, %-8s median %.1f ms (%d scans)" % (name, results[name], count))
+
+      results[name] = float(np.median(per_scan))
+      print("ICP per scan, %-8s median %.1f ms (%d scans)" % (name, results[name], count))
 
    labels = {"kdtree": "our KDTree", "balltree": "sklearn BallTree",
               "brute": "brute force (Python)"}
@@ -221,3 +222,9 @@ def main():
         for k, v in icp_res.items():
             flat["icp_ms_" + k] = v
 
+    np.savez(os.path.join(args.out, "benchmark.npz"), **flat)
+    print("saved results in", args.out)
+
+
+if __name__ == "__main__":
+    main()

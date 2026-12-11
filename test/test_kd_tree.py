@@ -119,3 +119,35 @@ def test_depth():
     for m in [1, 2, 10, 100, 1000]:
         tree = KDTree(rng.random((m, 2)))
         assert tree.depth() <= np.ceil(np.log2(m + 1)) + 1
+
+
+def test_k_nearest():
+    rng = np.random.default_rng(6)
+    points = rng.random((300, 2)) * 10
+    tree = KDTree(points)
+
+    for q in rng.random((50, 2)) * 10:
+        # the right answer is all the distances sorted
+        truth = np.sort(np.linalg.norm(points - q, axis=1))
+
+        # the last k is bigger than the number of points
+        for k in [1, 5, 400]:
+            indices, dists = tree.k_nearest(q, k)
+            assert np.allclose(dists, truth[:k])
+            assert np.allclose(np.linalg.norm(points[indices] - q, axis=1), dists)
+            assert len(set(indices)) == len(indices)
+
+
+def test_radius_search():
+    rng = np.random.default_rng(7)
+    points = rng.random((300, 2)) * 10
+    tree = KDTree(points)
+
+    for q in rng.random((50, 2)) * 10:
+        all_dists = np.linalg.norm(points - q, axis=1)
+
+        for r in [0.01, 0.5, 3.0]:
+            # should find exactly the points inside the circle
+            indices, dists = tree.radius_search(q, r)
+            assert set(indices) == set(np.nonzero(all_dists <= r)[0])
+            assert np.allclose(dists, all_dists[indices])
